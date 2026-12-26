@@ -78,8 +78,8 @@ and `kernel_proc_copyout` of the SDK do not, so they may not be used here.
 The tick comes right after a script had its turn, on the same thread. It may not come from the controller's hook: that one
 runs on another thread than the scripts, and a player who was put into a vehicle there could not walk any more.
 
-To try this way on a console that shows the code, build with `make HIDE_CODE=1`. The loader then acts as if it could not
-read it.
+To try this way on a console that shows the code, run `make clean` and then `make HIDE_CODE=1`. The loader then acts as if
+it could not read it. Run `make clean` again before a normal build.
 
 ## When the menu appears
 
