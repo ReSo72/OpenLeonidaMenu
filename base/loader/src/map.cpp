@@ -46,7 +46,7 @@ class RegionPlan {
     size_t size_;
 };
 
-/* Where each part goes in the region, after the core itself. */
+/* Where each part goes in the region, after the core itself if that is in there too. */
 struct Layout {
     size_t host;
     size_t version;
@@ -59,8 +59,8 @@ struct Layout {
     size_t footer;
     size_t size;
 
-    static Layout of(const Game &game, size_t settingsSize) {
-        RegionPlan plan(image::memorySize);
+    static Layout of(const Game &game, size_t settingsSize, size_t coreSize = image::memorySize) {
+        RegionPlan plan(coreSize);
         Layout at = {};
         at.host = plan.reserve(sizeof(Host));
         at.version = plan.reserve(std::strlen(game.build->version) + 1);
@@ -88,6 +88,35 @@ std::vector<uint8_t> coreFor(uint64_t region) {
 /* With the zero at its end. */
 Bytes bytesOfText(const char *text) {
     return {reinterpret_cast<const uint8_t *>(text), std::strlen(text) + 1};
+}
+
+std::string readSettings() {
+    std::string settings = readFile(files::settings).value_or("");
+    settings.resize(std::min(settings.size(), size_t{SharedBlock::settingsCapacity}));
+    return settings;
+}
+
+bool writeImages(const Process &process, uint64_t region, const Layout &at) {
+    if (process.writeVerified(region + at.header, artwork::headerData) &&
+        process.writeVerified(region + at.footer, artwork::footerData)) {
+        return true;
+    }
+    log("map: could not write the menu images");
+    return false;
+}
+
+/* The core and what is made for the game in it. The room for the trampolines is elsewhere in each way. */
+LoadedCore coreAt(uint64_t core, uint64_t trampolines, uint64_t codeHooks, uint64_t shared) {
+    return {
+        .trampolines = trampolines,
+        .codeHooks = codeHooks,
+        .shared = shared,
+        .tick = core + image::tick,
+        .pad = core + image::pad,
+        .render = core + image::render,
+        .image = core + image::image,
+        .sound = core + image::sound,
+    };
 }
 
 /* Writes the host table and what it points to. */
@@ -119,7 +148,7 @@ bool writeHost(const Game &game, const std::string &settings, uint64_t region, c
     const auto shared = std::make_unique<SharedBlock>();
     shared->magic = SharedBlock::expectedMagic;
 
-    log("map: core at ", Hex{region}, ", settings ", settings.size(), " bytes");
+    log("map: host table at ", Hex{region + at.host}, ", settings ", settings.size(), " bytes");
     return process.write(region + at.version, bytesOfText(game.build->version)) &&
            process.write(region + at.title, bytesOfText(game.title.c_str())) &&
            process.write(region + at.shared, bytesOf(*shared)) &&
@@ -131,8 +160,7 @@ bool writeHost(const Game &game, const std::string &settings, uint64_t region, c
 
 std::optional<LoadedCore> loadCore(const Game &game) {
     const Process &process = game.process;
-    std::string settings = readFile(files::settings).value_or("");
-    settings.resize(std::min(settings.size(), size_t{SharedBlock::settingsCapacity}));
+    const std::string settings = readSettings();
     const Layout at = Layout::of(game, settings.size());
     const std::vector<MemoryRange> used = process.memory();
     if (!isInside(used, game.base)) {
@@ -157,9 +185,7 @@ std::optional<LoadedCore> loadCore(const Game &game) {
         log("map: could not write the core at ", Hex{region});
         return std::nullopt;
     }
-    if (!process.writeVerified(region + at.header, artwork::headerData) ||
-        !process.writeVerified(region + at.footer, artwork::footerData)) {
-        log("map: could not write the menu images");
+    if (!writeImages(process, region, at)) {
         return std::nullopt;
     }
     /* The core starts by itself on the first hooked call once it sees the host table. */
@@ -169,16 +195,49 @@ std::optional<LoadedCore> loadCore(const Game &game) {
         return std::nullopt;
     }
     log("map: ", Hex{at.size}, " bytes at ", Hex{region});
-    return LoadedCore{
-        .trampolines = region + at.trampolines,
-        .codeHooks = region + at.codeHooks,
-        .shared = region + at.shared,
-        .tick = region + image::tick,
-        .pad = region + image::pad,
-        .render = region + image::render,
-        .image = region + image::image,
-        .sound = region + image::sound,
-    };
+    return coreAt(region, region + at.trampolines, region + at.codeHooks, region + at.shared);
+}
+
+/*
+ * The memory of its own that the core gets then:
+ *
+ *     trampolines, code of the core            can be run, not written
+ *     constants and variables of the core      can be written, not run
+ */
+std::optional<LoadedCore> loadCoreBesideHidden(Game &game) {
+    constexpr size_t trampolinesSize = remote::wholePages(LoadedCore::trampolinesSize);
+    constexpr size_t runnableSize = trampolinesSize + remote::wholePages(image::codeEnd);
+    constexpr size_t size = trampolinesSize + remote::wholePages(image::memorySize);
+    static_assert(size + sizeof(Host) + sizeof(SharedBlock) < mostMemory, "the menu needs too much memory");
+
+    Process &process = game.process;
+    const std::string settings = readSettings();
+    const Layout at = Layout::of(game, settings.size(), 0);
+    const std::optional<remote::SharedMemory> shared = remote::share(process.id(), at.size);
+    if (!shared) {
+        return std::nullopt;
+    }
+    process.use(*shared);
+    log("map: shared ", Hex{shared->size}, " bytes at ", Hex{shared->there});
+    if (!writeImages(process, shared->there, at) || !writeHost(game, settings, shared->there, at)) {
+        log("map: could not write the host table");
+        return std::nullopt;
+    }
+
+    const std::optional<uint64_t> memory = remote::allocate(process.id(), size);
+    if (!memory) {
+        return std::nullopt;
+    }
+    log("map: ", Hex{size}, " bytes at ", Hex{*memory}, ", ", Hex{runnableSize}, " of them code");
+    const uint64_t core = *memory + trampolinesSize;
+    const uint64_t host = shared->there + at.host;
+    if (!process.writeVerified(core, coreFor(core)) || !process.writeVerified(core + image::bootHost, bytesOf(host))) {
+        log("map: could not write the core at ", Hex{core});
+        return std::nullopt;
+    }
+    LoadedCore loaded = coreAt(core, *memory, 0, shared->there + at.shared);
+    loaded.runnableSize = runnableSize;
+    return loaded;
 }
 
 } // namespace ol::loader

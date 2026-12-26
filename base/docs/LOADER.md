@@ -54,6 +54,33 @@ A menu can add hooks of its own while the game runs, with [`CodeHook`](api/code-
 the shared block, as only the loader can change the game's code. The loader compares the code, writes a trampoline, and
 puts a jump to it in place of the code. The trampoline keeps all registers.
 
+## A game that hides its code
+
+On firmware 14.40 and 14.42, the code of an official copy of the game can be run, but neither read nor changed. The
+debugger says that a read worked, but copies nothing. It does not write to the game's data either.
+
+`Process::lookAtCode` finds this out by reading some code twice. Then the loader uses only the game's data. On all other
+consoles nothing changes. This way needs kstuff, which makes system calls inside the game.
+
+| Step | File | What is different |
+|---|---|---|
+| Check the offsets | `game.cpp` | The code has the size of this version, and four slots in the data hold the known routines. The natives cannot be checked. |
+| Map memory | `remote.cpp`, `map.cpp` | kstuff runs `mmap` in the game. The table, images and shared block are in memory that the loader has too, so it does not write to the game any more while that runs. |
+| Write | `physical.cpp`, `page_tables.cpp` | Through the physical memory, one page at a time. |
+| Copy the core | `map.cpp`, `hooks.cpp` | Its code can be run but not written, and its variables the other way round. |
+| Place the hooks | `hooks.cpp` | Only those in the game's data. `script_slot` gives the frames instead of the calls inside two natives. |
+| Hooks of a menu | `code_hooks.cpp` | Refused. The options that need a [`CodeHook`](api/code-hooks.md) do nothing. |
+
+**Never touch hidden code through the physical memory, not even to read it: the whole console goes down.**
+`writeDataPage` looks at the page tables first and refuses every page that can be run. The functions `kernel_proc_copyin`
+and `kernel_proc_copyout` of the SDK do not, so they may not be used here.
+
+The tick comes right after a script had its turn, on the same thread. It may not come from the controller's hook: that one
+runs on another thread than the scripts, and a player who was put into a vehicle there could not walk any more.
+
+To try this way on a console that shows the code, build with `make HIDE_CODE=1`. The loader then acts as if it could not
+read it.
+
 ## When the menu appears
 
 The HUD is already on during the flyover after the loading screen. `base/core/src/play.cpp` tells it from
@@ -107,4 +134,8 @@ the game version and each step.
 | `another tool reads the controller` | it was there first, and both work |
 | `natives 3/4` | an address is wrong for this version; the next lines say which |
 | `the code at … is not the expected one` | a hook of the menu does not fit this version, or another tool changed the same place; only that option does not work |
+| `the code is hidden, its size MISMATCH` | the game has another version than its files say |
+| `routines 3/4` | the game is still starting, or an address is wrong for this version; the next lines say which |
+| `kstuff does not answer` | this copy of the game needs it; load it first |
+| `does not let its code at … be changed` | only the option that needs this hook does not work |
 | `another loader is already running` | it was sent twice; the first one goes on |

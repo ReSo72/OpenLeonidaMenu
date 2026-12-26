@@ -45,6 +45,7 @@ bool isInImage(uint64_t base, uint64_t address);
 struct MemoryRange {
     uint64_t start = 0;
     uint64_t end = 0;
+    int protection = 0; /* as for mprotect */
 };
 
 /* Whether an address is in any of them. */
