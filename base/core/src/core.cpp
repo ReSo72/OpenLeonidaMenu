@@ -121,7 +121,9 @@ void runFeatures() {
         initFeatures();
     }
     clearOverlay();
-    updateOutsideRequests();
+    if (updateOutsideRequests()) {
+        saveSettings();
+    }
     if (isInPlay()) {
         updatePersonSpawning();
         updateClothes();

@@ -136,6 +136,7 @@ uint32_t frame(uint32_t buttons) {
     if (game.isHudVisible) {
         game.hud->render(1);
     }
+    game.reply.assign(shared.reply.text, shared.reply.length);
     if (shared.settingsSequence != saves) {
         game.saved.assign(shared.settings, shared.settingsLength);
         game.saves++;

@@ -4,12 +4,37 @@
 
 namespace ol {
 
-/* Where another program wants the player to be. The loader reads it from a file, writes the place and then counts one
- * up. The core only reads. */
+/* What another program can ask for. */
+enum class RequestKind : uint32_t { Teleport, ShowPage, UseRow, SetRow };
+
+/* What another program wants from the menu. The loader reads it from a file, writes it here and then counts one up. The
+ * core only reads. */
 struct RequestBox {
+    static constexpr int32_t mostSteps = 8;
+
     volatile uint32_t count;
+    RequestKind kind;
+
+    /* For a teleport. */
     uint32_t hasHeight; /* 0 to stand on the ground there */
     Vec3 place;
+
+    /* For the others. */
+    uint32_t id;              /* comes back in the answer */
+    int32_t stepCount;        /* 0 for the first page */
+    int32_t steps[mostSteps]; /* the rows that lead to the page */
+    int32_t row;              /* on that page, or the first one to show */
+    uint32_t label;           /* textKeyOf the row's label, in case the rows changed */
+    double value;
+};
+
+/* The answer, as JSON. The core writes the text and then counts one up. */
+struct ReplyBox {
+    static constexpr int32_t capacity = 0x8000;
+
+    volatile uint32_t count;
+    uint32_t length;
+    char text[capacity];
 };
 
 } // namespace ol

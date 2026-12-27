@@ -33,6 +33,7 @@ struct SharedBlock {
     MusicBox music;
     CodeHookBox codeHooks;
     RequestBox request;
+    ReplyBox reply;
 
     void log(const char *message);
     /* `write` returns the length of what it wrote. */

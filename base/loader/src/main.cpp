@@ -169,7 +169,10 @@ int main() {
     CoreMailbox mailbox(game->process, core->shared);
     const CodeHooks codeHooks(game->process, core->shared + offsetof(SharedBlock, codeHooks), core->codeHooks);
     MusicPlayer music(game->process, core->shared + offsetof(SharedBlock, music), files::music);
-    RequestFile requests(game->process, core->shared + offsetof(SharedBlock, request), files::request);
+    RequestFile requests(game->process,
+                         {.request = core->shared + offsetof(SharedBlock, request),
+                          .reply = core->shared + offsetof(SharedBlock, reply)},
+                         {.request = files::request, .reply = files::reply});
     constexpr uint32_t stepsBetweenPolls = 5;
     for (uint32_t step = 0; !game->process.isGone(); step++) {
         const bool isPollDue = step % stepsBetweenPolls == 0;
