@@ -1,6 +1,7 @@
 #include "vehicle/customize.hpp"
 
 #include "common/natural_order.hpp"
+#include "common/page_room.hpp"
 #include "vehicle/looks.hpp"
 #include "vehicle/part_room.hpp"
 
@@ -193,6 +194,8 @@ constexpr Group groups[] = {
 
 constexpr int32_t mostSlots = count(body); /* in one group */
 constexpr int32_t mostShown = 512;         /* parts on one page */
+constexpr int32_t mostQuickSlots = 8;      /* in one group */
+constexpr int32_t mostQuickParts = 64;     /* in one of those */
 
 bool everyVehicle; /* parts of other models too */
 
@@ -283,8 +286,17 @@ struct ShownPart {
     char name[64] = {};
 };
 
+/* Those of the open page. */
+struct ShownRoom {
+    ShownPart parts[mostShown];
+    ShownPart quick[mostQuickSlots][mostQuickParts];
+};
+
+List<ShownPart> roomForParts() {
+    return pageRoomFor<ShownRoom>().parts;
+}
+
 const Slot *shownSlot;
-ShownPart shownParts[mostShown];
 int32_t shownCount;
 Item partItems[mostShown + 1]; /* with the one that takes the part off */
 
@@ -313,6 +325,7 @@ void writePartItems(const VehiclePart &worn) {
     const auto marked = [](const Item &item, bool isWorn) {
         return isWorn ? item.icon(icons::check, colors::green) : item;
     };
+    const List<ShownPart> shownParts = roomForParts();
     int32_t used = 0;
     if (shownSlot->isRemovable) {
         partItems[used++] = marked(Action("None", takeOff).needs(needs<Vehicle::partNeeds>), !worn);
@@ -327,6 +340,7 @@ void writePartItems(const VehiclePart &worn) {
 /* In the order of the names. The game has some parts several times, so from all of its parts only the first one of a
  * name is shown. */
 void show(const VehiclePart &part, const char *name) {
+    const List<ShownPart> shownParts = roomForParts();
     int32_t place = shownCount;
     while (place > 0 && comesBefore(name, shownParts[place - 1].name)) {
         place--;
@@ -357,7 +371,7 @@ void showUnnamed(List<const VehiclePart> parts) {
     int32_t number = 0;
     for (const VehiclePart &part : parts) {
         if (part.slot == shownSlot->slot && !nameOf(part) && shownCount < mostShown) {
-            ShownPart &shown = shownParts[shownCount++];
+            ShownPart &shown = roomForParts()[shownCount++];
             shown.part = part;
             TextWriter(shown.name).append(shownSlot->label, " ", ++number);
         }
@@ -391,19 +405,19 @@ void openSlot(const Page &page);
 /* A slot whose parts are picked on the page of its group. The vehicle changes with every step. */
 class QuickSlot {
   public:
-    /* Returns the item for it. */
-    Item show(const Slot &slot, List<VehiclePart> all) {
+    /* Returns the item for it. The parts go into the room. */
+    Item show(const Slot &slot, List<VehiclePart> all, List<ShownPart> room) {
         shownSlot = &slot;
         collectParts(all);
         slot_ = &slot;
-        size_ = clamp(shownCount, 0, mostParts);
+        parts_ = {room.begin(), clamp(shownCount, 0, room.size())};
         names_[0] = "None";
-        for (int32_t i = 0; i < size_; i++) {
-            parts_[i] = shownParts[i];
+        for (int32_t i = 0; i < parts_.size(); i++) {
+            parts_[i] = roomForParts()[i];
             names_[i + 1] = parts_[i].name;
         }
-        names_[size_ + 1] = nullptr;
-        range_ = {.min = 0, .max = size_, .step = 1, .initial = 0};
+        names_[parts_.size() + 1] = nullptr;
+        range_ = {.min = 0, .max = parts_.size(), .step = 1, .initial = 0};
         chooseWorn();
         const Item item = slot.control == Control::Slider ? Item(Number(slot.label, chosen_, range_))
                                                           : Item(Choice(slot.label, chosen_, names_));
@@ -414,7 +428,7 @@ class QuickSlot {
     void chooseWorn() {
         const VehiclePart worn = garage.vehicle().partIn(slot_->slot);
         chosen_ = 0;
-        for (int32_t i = 0; i < size_; i++) {
+        for (int32_t i = 0; i < parts_.size(); i++) {
             if (parts_[i].part == worn) {
                 chosen_ = i + 1;
             }
@@ -430,19 +444,15 @@ class QuickSlot {
     }
 
   private:
-    static constexpr int32_t mostParts = 64;
-
     static void change(const Item &item);
 
     const Slot *slot_ = nullptr;
-    int32_t size_ = 0;
     int32_t chosen_ = 0; /* 0 for none, or else the place of the part from 1 */
     IntRange range_;
-    ShownPart parts_[mostParts];
-    const char *names_[mostParts + 2] = {}; /* with "None", and the end */
+    List<ShownPart> parts_;
+    const char *names_[mostQuickParts + 2] = {}; /* with "None", and the end */
 };
 
-constexpr int32_t mostQuickSlots = 8; /* in one group */
 QuickSlot quickSlots[mostQuickSlots];
 int32_t quickCount = 0;
 
@@ -485,7 +495,8 @@ List<const Item> writeSlots(const Group &group) {
             continue;
         }
         if (slot.control != Control::List) {
-            slotItems[used++] = quickSlots[quickCount++].show(slot, all).icon(group.icon);
+            const List<ShownPart> room = pageRoomFor<ShownRoom>().quick[quickCount];
+            slotItems[used++] = quickSlots[quickCount++].show(slot, all, room).icon(group.icon);
             continue;
         }
         offeredSlots[used] = &slot;

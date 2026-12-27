@@ -1,5 +1,6 @@
 #include "common/fixed_list.hpp"
 #include "common/natural_order.hpp"
+#include "common/page_room.hpp"
 #include "weapon/weapon.hpp"
 
 using namespace ol;
@@ -411,7 +412,14 @@ constexpr int32_t mostAttachments = 20; /* slots of one gun */
 QuickSlot layoutSlot;
 QuickSlot reticleSlot;
 QuickSlot signatureSlot;
-QuickSlot attachmentSlots[mostAttachments];
+
+struct AttachmentRoom {
+    QuickSlot slots[mostAttachments];
+};
+
+List<QuickSlot> attachmentSlots() {
+    return pageRoomFor<AttachmentRoom>().slots;
+}
 
 constexpr Item noGun[] = {Info("Hold a gun to change it", nullptr)};
 
@@ -498,8 +506,8 @@ void collectAttachments() {
         if (number > 0) {
             writer.append(" ", number + 1);
         }
-        if (attachmentSlots[attachmentCount].show(slots[i].slot, label)) {
-            attachmentItems[attachmentCount] = attachmentSlots[attachmentCount].item();
+        if (QuickSlot &shown = attachmentSlots()[attachmentCount]; shown.show(slots[i].slot, label)) {
+            attachmentItems[attachmentCount] = shown.item();
             attachmentCount++;
             number++;
         }
@@ -614,7 +622,7 @@ void openEditor();
 
 void equipFully() {
     collectAttachments();
-    for (QuickSlot &slot : List<QuickSlot>(attachmentSlots, attachmentCount)) {
+    for (QuickSlot &slot : List<QuickSlot>(attachmentSlots().begin(), attachmentCount)) {
         slot.equip();
     }
 }
