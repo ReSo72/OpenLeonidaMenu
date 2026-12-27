@@ -123,6 +123,26 @@ std::optional<uint64_t> chooseRegion(uint64_t base, size_t size, std::span<const
     return findFreeRegion(base, size, [used](uint64_t address) { return isInside(used, address); });
 }
 
+std::optional<uint64_t> findNewRegion(std::span<const MemoryRange> before, std::span<const MemoryRange> after,
+                                      size_t size, const std::function<bool(uint64_t)> &isOurs) {
+    const auto fits = [&](uint64_t at) {
+        const auto isNew = [&](uint64_t place) { return isInside(after, place) && !isInside(before, place); };
+        return isNew(at) && isNew(at + size - 1) && isOurs(at);
+    };
+    for (const MemoryRange &range : after) {
+        if (fits(range.start)) {
+            return range.start;
+        }
+    }
+    /* The console may list new memory together with what is before it. */
+    for (const MemoryRange &range : before) {
+        if (fits(range.end)) {
+            return range.end;
+        }
+    }
+    return std::nullopt;
+}
+
 bool SettingsCopy::isWhole() const {
     const bool isWriting = (sequence & 1U) != 0;
     return magic == SharedBlock::expectedMagic && sequence != 0 && !isWriting && sequence == sequenceAfter &&

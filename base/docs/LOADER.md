@@ -95,6 +95,12 @@ The game has 3.4 to 4 MB left for the menu, depending on its version, and an all
 all its arrays, the two images and the shared block have to fit; `base/loader/src/map.cpp` checks it when the menu is
 built. The images get 256 colours each, which `base/tools/embed_images.py` chooses.
 
+The stub writes to nothing but the memory that `mmap` gave it, as no other place in the game is known to be free. So
+when `mmap` fails, the stub cannot say so, and the loader only sees that no memory comes for five seconds. It then
+compares the game's memory with what it was before, in case the memory is somewhere else. If not, it asks for one page
+in the same way. That page shows that the stub runs. It stays until the game closes, and more than one can stay, as
+the stub runs each time that the game comes by.
+
 ## When it does not work
 
 Read `/data/<id>/loader.log`. The first line has the versions of the menu and the base, the next ones
@@ -106,5 +112,9 @@ the game version and each step.
 | `slot not ready` | the game is still starting |
 | `another tool reads the controller` | it was there first, and both work |
 | `natives 3/4` | an address is wrong for this version; the next lines say which |
+| `too little memory left` | the game ran `mmap` for one page, but the menu's memory never came; it needs what the game uses |
+| `did not run the stub, or mmap gives it no memory` | not even one page came in ten seconds, so the log cannot tell which of the two it was |
+| `mmap gave … instead of …` | there is enough memory, but not where the loader wanted it, close to the game's code |
+| `not known well enough to tell why` | the console does not list the game's memory, so the loader did not look further |
 | `the code at … is not the expected one` | a hook of the menu does not fit this version, or another tool changed the same place; only that option does not work |
 | `another loader is already running` | it was sent twice; the first one goes on |

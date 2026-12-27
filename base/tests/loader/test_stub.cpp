@@ -2,6 +2,11 @@
 
 #include "ol_loader/stub.hpp"
 
+#include <algorithm>
+#include <array>
+
+#include <sys/mman.h>
+
 /* The trampolines, byte for byte as they are known to work in the game. The two addresses are easy to find in them. */
 
 using namespace ol::loader;
@@ -86,3 +91,73 @@ TEST(theAllocationStub) {
                 "00ffeeddccbbaa99"
                 "ffe0");
 }
+
+#ifdef __x86_64__
+
+namespace {
+
+/* What the stub called, in place of the console's mmap and the game's lock. */
+struct Calls {
+    std::array<uint64_t, 6> mmap;
+    uint64_t result; /* of mmap */
+    uint64_t lock;
+    int count;
+    bool isAligned;
+};
+
+Calls calls;
+
+bool isStackAligned() {
+    return reinterpret_cast<uintptr_t>(__builtin_frame_address(0)) % 16 == 0;
+}
+
+uint64_t recordMmap(uint64_t address, uint64_t size, uint64_t protection, uint64_t flags, uint64_t file, uint64_t at) {
+    calls.mmap = {address, size, protection, flags, file, at};
+    calls.isAligned = isStackAligned();
+    calls.count++;
+    return calls.result;
+}
+
+void recordLock(uint64_t lock) {
+    calls.lock = lock;
+    calls.isAligned = calls.isAligned && isStackAligned();
+    calls.count++;
+}
+
+/* Runs the stub here with a result for its mmap. */
+void runAllocationStub(uint64_t hint, uint64_t result) {
+    constexpr size_t page = 0x4000;
+    constexpr size_t start = 0x40;
+    void *const memory = mmap(nullptr, page, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANON, -1, 0);
+    CHECK(memory != MAP_FAILED);
+    const MachineCode stub =
+        allocationStub(reinterpret_cast<uint64_t>(recordMmap), hint, 0x18a000, reinterpret_cast<uint64_t>(recordLock));
+    std::ranges::copy(stub, static_cast<uint8_t *>(memory) + start);
+    calls = {.mmap = {}, .result = result, .lock = 0, .count = 0, .isAligned = false};
+    reinterpret_cast<void (*)(uint64_t)>(static_cast<uint8_t *>(memory) + start)(0x1234);
+    munmap(memory, page);
+    CHECK((calls.mmap == std::array<uint64_t, 6>{hint, 0x18a000, 7, 0x1002, ~uint64_t{0}, 0}));
+    CHECK_EQUAL(calls.lock, 0x1234);
+    CHECK_EQUAL(calls.count, 2);
+    CHECK(calls.isAligned);
+}
+
+} // namespace
+
+TEST(theAllocationStubWritesOnlyToItsMemory) {
+    std::array<uint64_t, 2> hint = {};
+    std::array<uint64_t, 2> other = {};
+    const auto at = reinterpret_cast<uint64_t>(hint.data());
+    const auto elsewhere = reinterpret_cast<uint64_t>(other.data());
+    for (const uint64_t failure : {~uint64_t{0}, ~uint64_t{0} - 11, ~uint64_t{0xfff}}) {
+        runAllocationStub(at, failure);
+        CHECK_EQUAL(hint[0], 0);
+    }
+    runAllocationStub(at, elsewhere);
+    CHECK_EQUAL(hint[0], 0);
+    CHECK((other == std::array<uint64_t, 2>{elsewhere, 0}));
+    runAllocationStub(at, at);
+    CHECK((hint == std::array<uint64_t, 2>{at, 0}));
+}
+
+#endif

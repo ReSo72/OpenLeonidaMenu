@@ -43,26 +43,104 @@ std::optional<uint64_t> waitForAddress(const Process &process, uint64_t hint) {
     return std::nullopt;
 }
 
-/* Lets the game's thread run the stub once, in place of the call at the frame hook. */
-std::optional<uint64_t> runStub(const Process &process, uint64_t hook, const CallCode &original, uint64_t stub,
-                                uint64_t hint) {
-    if (!process.patch(hook, encodeCall(hook, stub))) {
+/* Where the stub goes, and what it needs there. */
+struct Site {
+    uint64_t hook;
+    CallCode original;
+    uint64_t cave;
+    uint64_t mmap;
+    uint64_t lockAcquire;
+};
+
+enum class Outcome : uint8_t {
+    Mapped,
+    Elsewhere, /* the memory came, but not at the hint */
+    NoAnswer,  /* the stub only writes to memory that it got, so this is all there is to see */
+    Stopped,   /* the log has the reason */
+};
+
+struct Result {
+    Outcome outcome;
+    uint64_t address = 0;
+};
+
+/* Lets the game's thread run the stub, in place of the call at the frame hook. */
+Outcome runStub(const Process &process, const Site &site, uint64_t hint) {
+    if (!process.patch(site.hook, encodeCall(site.hook, site.cave))) {
         log("alloc: could not patch the frame hook site");
-        return std::nullopt;
+        return Outcome::Stopped;
     }
     const std::optional<uint64_t> address = waitForAddress(process, hint);
-    if (!process.patch(hook, original)) {
-        log("alloc: could not restore the frame hook site ", Hex{hook});
+    const bool isRestored = process.patch(site.hook, site.original);
+    if (!isRestored) {
+        log("alloc: could not restore the frame hook site ", Hex{site.hook});
     }
     if (!address) {
-        log("alloc: timed out waiting for the game thread to run mmap");
-        return std::nullopt;
+        return isRestored ? Outcome::NoAnswer : Outcome::Stopped;
     }
     if (*address != hint) { /* the stub stores the address there, so anything else is not from it */
         log("alloc: found ", Hex{*address}, " at ", Hex{hint}, ", which is not from our mmap");
-        return std::nullopt;
+        return Outcome::Stopped;
     }
-    return address;
+    return Outcome::Mapped;
+}
+
+/* Puts the stub into the cave for one run, and looks where the memory went if it is not at the hint. */
+Result runMmap(const Process &process, const Site &site, uint64_t hint, size_t size) {
+    const MachineCode stub = allocationStub(site.mmap, hint, size, site.lockAcquire);
+    if (stub.size() > sizeof(Cave)) {
+        log("alloc: stub does not fit in the code cave");
+        return {.outcome = Outcome::Stopped};
+    }
+    const std::vector<MemoryRange> before = process.memory();
+    Outcome outcome = Outcome::Stopped;
+    if (process.patch(site.cave, stub)) {
+        outcome = runStub(process, site, hint);
+    } else {
+        log("alloc: could not write the stub");
+    }
+    /* Any thread that is still in the stub gets time to leave it. */
+    usleep(20'000);
+    if (!process.patch(site.cave, Cave{})) {
+        log("alloc: could not clear the code cave at ", Hex{site.cave});
+    }
+    if (outcome != Outcome::NoAnswer || before.empty()) {
+        return {.outcome = outcome, .address = hint};
+    }
+    const auto isFromStub = [&process](uint64_t at) {
+        return process.read<std::array<uint64_t, 2>>(at) == std::array<uint64_t, 2>{at, 0};
+    };
+    const std::optional<uint64_t> found = findNewRegion(before, process.memory(), size, isFromStub);
+    if (!found) {
+        return {.outcome = Outcome::NoAnswer};
+    }
+    return {.outcome = *found == hint ? Outcome::Mapped : Outcome::Elsewhere, .address = *found}; /* or just late */
+}
+
+/* Logs why the game's thread got no memory. It cannot leave an error code, as no place in the game is known to be free
+ * for one. Asking for a single page in the same way tells whether it runs the stub at all. The game keeps such pages
+ * until it closes, so this is only for a start that has failed. */
+void explainNoAnswer(const Game &game, const Site &site, size_t size) {
+    constexpr size_t onePage = 0x4000;
+    const Process &process = game.process;
+    const std::vector<MemoryRange> used = process.memory();
+    const std::optional<uint64_t> place =
+        isInside(used, game.base) ? chooseRegion(game.base, onePage, used) : std::nullopt;
+    Outcome outcome = Outcome::NoAnswer;
+    if (place && !process.isGone()) {
+        outcome = runMmap(process, site, *place, onePage).outcome;
+    }
+    if (process.isGone()) {
+        log("alloc: the game closed before its thread got memory");
+    } else if (!place) {
+        log("alloc: no memory came from the game's thread, and the game's memory is not known well enough to tell why");
+    } else if (outcome == Outcome::NoAnswer) {
+        log("alloc: the game's thread did not run the stub, or mmap gives it no memory at all, not even ", Hex{onePage},
+            " bytes");
+    } else if (outcome != Outcome::Stopped) {
+        log("alloc: the game's thread runs the stub and got ", Hex{onePage}, " bytes, but not ", Hex{size},
+            "; most likely the game has too little memory left");
+    }
 }
 
 } // namespace
@@ -95,27 +173,22 @@ std::optional<uint64_t> allocateInGame(const Game &game, uint64_t hint, size_t s
         log("alloc: frame hook site ", Hex{hook}, " is not the expected lock call");
         return std::nullopt;
     }
-    const MachineCode stub = allocationStub(mmap, hint, size, lockAcquire);
-    if (stub.size() > sizeof(Cave)) {
-        log("alloc: stub does not fit in the code cave");
-        return std::nullopt;
+    const Site site = {.hook = hook, .original = *original, .cave = cave, .mmap = mmap, .lockAcquire = lockAcquire};
+    const Result result = runMmap(process, site, hint, size);
+    switch (result.outcome) {
+    case Outcome::Mapped:
+        log("alloc: mapped ", Hex{size}, " bytes at ", Hex{hint});
+        return hint;
+    case Outcome::Elsewhere:
+        log("alloc: mmap gave ", Hex{result.address}, " instead of ", Hex{hint});
+        break;
+    case Outcome::NoAnswer:
+        explainNoAnswer(game, site, size);
+        break;
+    case Outcome::Stopped:
+        break;
     }
-
-    std::optional<uint64_t> address;
-    if (process.patch(cave, stub)) {
-        address = runStub(process, hook, *original, cave, hint);
-    } else {
-        log("alloc: could not write the stub");
-    }
-    /* Any thread that is still in the stub gets time to leave it. */
-    usleep(20'000);
-    if (!process.patch(cave, Cave{})) {
-        log("alloc: could not clear the code cave at ", Hex{cave});
-    }
-    if (address) {
-        log("alloc: mapped ", Hex{size}, " bytes at ", Hex{*address});
-    }
-    return address;
+    return std::nullopt;
 }
 
 } // namespace ol::loader

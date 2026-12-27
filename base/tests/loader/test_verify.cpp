@@ -131,3 +131,15 @@ TEST(takesTheUsualPlaceWhenTheMemoryIsNotKnown) {
     const std::array<MemoryRange, 2> all = {{{base, 0xec80000}, {0x14000000, 0x14004000}}};
     CHECK(chooseRegion(base, size, all) == 0x18000000);
 }
+
+TEST(findsMemoryThatIsNew) {
+    constexpr size_t size = 0x8000;
+    const std::array<MemoryRange, 2> before = {{{0x400000, 0x500000}, {0x600000, 0x604000}}};
+    /* The console lists the new memory as one with what was next to it. */
+    const std::array<MemoryRange, 3> after = {{{0x400000, 0x500000}, {0x600000, 0x60c000}, {0x700000, 0x704000}}};
+    const auto any = [](uint64_t) { return true; };
+    CHECK(findNewRegion(before, after, size, any) == 0x604000);
+    CHECK(!findNewRegion(before, after, size + 1, any));
+    CHECK(!findNewRegion(before, after, size, [](uint64_t at) { return at != 0x604000; }));
+    CHECK(!findNewRegion(after, after, size, any));
+}

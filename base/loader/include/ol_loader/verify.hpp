@@ -61,6 +61,10 @@ inline constexpr uint64_t usualRegion = 0x10000000;
  * about what is free. */
 std::optional<uint64_t> chooseRegion(uint64_t base, size_t size, std::span<const MemoryRange> used);
 
+/* Memory of this size that is in the second list but not in the first, and that `isOurs` knows by its start. */
+std::optional<uint64_t> findNewRegion(std::span<const MemoryRange> before, std::span<const MemoryRange> after,
+                                      size_t size, const std::function<bool(uint64_t)> &isOurs);
+
 /* What was read from the shared block for one save, in this order. */
 struct SettingsCopy {
     uint32_t sequence = 0;
