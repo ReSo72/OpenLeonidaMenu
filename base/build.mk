@@ -105,10 +105,12 @@ $(BUILD)/core/menu/%.o: menu/%.cpp | $(GENERATED_HDR)
 
 $(eval $(call source_list,$(BUILD)/core.sources,$(OBJ)))
 
+# Functions with the same code are kept once, unless something compares their addresses, and so are texts that are the end
+# of another one (-O2).
 $(BUILD)/core.elf: $(OBJ) base/core/core.ld $(BUILD)/core.sources
 	$(call say,LD    $@)
 	$(Q)$(LD_CORE) -pie --no-dynamic-linker -z notext --pack-dyn-relocs=relr --build-id=none \
-	    --gc-sections -T base/core/core.ld -o $@ $(OBJ)
+	    --gc-sections --icf=safe -O2 -T base/core/core.ld -o $@ $(OBJ)
 
 $(BUILD)/core.img: $(BUILD)/core.elf
 	$(Q)$(OBJCOPY) -O binary $< $@
