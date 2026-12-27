@@ -28,7 +28,7 @@ debugger with ptrace, because that breaks the game's pause menu.
 | Map memory | `alloc.cpp` | Close to the game's code, so a 5-byte call reaches it. The game's own thread runs `mmap` once, through a small stub that is removed again. |
 | Copy the core | `map.cpp` | Adjusts its addresses and fills in the `Host`: live offsets, images, settings. |
 | Place the hooks | `hooks.cpp`, `stub.cpp` | Reads every write back. If one fails, all are undone. |
-| Stay | `main.cpp`, `music_player.cpp`, `code_hooks.cpp` | Copies new log lines and saved settings to `/data/<id>/`, plays songs from `/data/<id>/music/`, and places the hooks that a menu asks for. |
+| Stay | `main.cpp`, `music_player.cpp`, `code_hooks.cpp`, `request_file.cpp` | Copies new log lines and saved settings to `/data/<id>/`, plays songs from `/data/<id>/music/`, and places the hooks that a menu asks for. |
 
 ## Notifications
 
@@ -75,6 +75,21 @@ play, so after that only a loading screen or a missing player ends it.
 settings text between two steps of a counter, so the loader can tell a finished save from one in
 progress. While the game closes, its memory reads as zeros; the loader checks that a save is whole
 before it replaces the file.
+
+## Requests from other programs
+
+Another program on the console can teleport the player, for example a map in a browser. It writes one line to
+`/data/<id>/request`:
+
+```
+teleport -1200.5 700
+teleport -1200.5 700 30.25
+```
+
+The numbers are x, y and the height. Without a height the player lands on the ground. Write the file under another name
+in the same folder and rename it, so the loader never sees half of it. The loader takes the file within a tenth of a
+second and removes it, so a file that stays means that the menu is not running. What is asked during a loading screen or
+another teleport is dropped.
 
 ## Music
 

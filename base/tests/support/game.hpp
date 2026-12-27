@@ -60,6 +60,7 @@ struct State {
     int32_t cpuTemperature = 0;
     int32_t chipTemperature = 0;
     int32_t fanSpeed = 0;
+    RequestBox request = {}; /* what the loader read from its file */
     void *player = nullptr;
     int32_t loading = 0;
     int32_t focus = 0;

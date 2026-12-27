@@ -6,6 +6,7 @@
 #include "core/music.hpp"
 #include "core/nav.hpp"
 #include "core/notice.hpp"
+#include "core/outside_request.hpp"
 #include "core/panel.hpp"
 #include "core/play.hpp"
 #include "core/preview.hpp"
@@ -120,6 +121,7 @@ void runFeatures() {
         initFeatures();
     }
     clearOverlay();
+    updateOutsideRequests();
     if (isInPlay()) {
         updatePersonSpawning();
         updateClothes();
@@ -390,6 +392,7 @@ void startCore(const Host *host) {
     resetPropSpawning();
     resetVehicleSpawning();
     resetTeleport();
+    resetOutsideRequests();
     resetTasks();
     resetWatcher();
     resetWheel();

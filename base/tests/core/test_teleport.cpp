@@ -172,3 +172,33 @@ TEST(goesAlongTheGround) {
     const Vec3 inTheAir = alongGround({.x = 10.0F, .z = 50.0F}, {.x = 6.0F});
     CHECK_EQUAL(inTheAir.z, 50.0F);
 }
+
+TEST(goesWhereAnotherProgramAsks) {
+    start();
+    test::putRest(needs<Player::teleportNeeds>);
+    isWorldLoaded = true;
+    test::game.request = {.count = 1, .hasHeight = 0, .place = target};
+    test::frames(20);
+    CHECK_EQUAL(Place::count, 1);
+    CHECK_EQUAL(placedAt().x, 100.0F);
+    CHECK_EQUAL(placedAt().z, 43.0F);
+    test::frames(20);
+    CHECK_EQUAL(Place::count, 1); /* only once */
+
+    test::game.request = {.count = 2, .hasHeight = 1, .place = target};
+    test::frames(20);
+    CHECK_EQUAL(Place::count, 2);
+    CHECK_EQUAL(placedAt().z, 60.0F);
+}
+
+TEST(dropsARequestDuringAnotherTeleport) {
+    start();
+    test::putRest(needs<Player::teleportNeeds>);
+    CHECK(Player::teleport(target));
+    test::game.request = {.count = 1, .hasHeight = 0, .place = {.x = 1.0F}};
+    test::frames(5);
+    isWorldLoaded = true;
+    test::frames(40);
+    CHECK_EQUAL(Place::count, 1);
+    CHECK_EQUAL(placedAt().x, 100.0F);
+}
