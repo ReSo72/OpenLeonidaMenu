@@ -1,5 +1,7 @@
 #include "misc/song_list.hpp"
 
+#include "common/page_room.hpp"
+
 using namespace ol;
 
 namespace {
@@ -353,13 +355,13 @@ SongReader::SongReader() : texts_(TextFile::with(keyOf(firstNumber, SongText::Ti
 
 List<const Song> SongReader::read(int32_t station) {
     static FixedList<Song, mostInStation> songs;
-    static TextSearch search;
+    auto &search = pageRoomFor<TextSearch>();
     songs.clear();
     search.start();
     if (!stations().contains(station)) {
         return songs;
     }
-    eachTrack(stations()[station], [station](uint32_t track, uint32_t list) {
+    eachTrack(stations()[station], [station, &search](uint32_t track, uint32_t list) {
         const uintptr_t data = dataOf(track, SoundData::Track);
         const auto read = data ? memory::read<TrackData>(data) : TrackData{};
         const char *const title = data ? NameData(read.name).title() : "";

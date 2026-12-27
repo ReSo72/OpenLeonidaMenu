@@ -20,7 +20,7 @@ class SongReader {
     /* Gets ready to read some stations in this frame. */
     SongReader();
 
-    /* They are overwritten by the next call. */
+    /* They are overwritten by the next call. Only for a page that opens, as it searches in the room of the pages. */
     [[nodiscard]] ol::List<const Song> read(int32_t station);
 
     /* In the player's language, or else as the makers of the game call it. */
