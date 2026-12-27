@@ -8,7 +8,6 @@ using namespace ol;
 namespace {
 
 constexpr int32_t mostVehicles = 80; /* in one group */
-constexpr int32_t mostLooks = 160;   /* of one vehicle */
 
 List<const CatalogGroup> groups;
 const CatalogGroup *shownGroup;
@@ -18,13 +17,6 @@ Item groupItems[vehicleKinds];
 Page groupPages[vehicleKinds];
 Item vehicleItems[mostVehicles];
 Page vehiclePages[mostVehicles];
-Item lookItems[mostLooks];
-
-/* The ones there is room for. */
-List<const VehicleLook> shownLooks(const CatalogEntry &entry) {
-    const List<const VehicleLook> looks = looksOf(entry.id);
-    return {looks.begin(), clamp(looks.size(), 0, mostLooks)};
-}
 
 int32_t shownVehicles(const CatalogGroup &group) {
     return clamp(group.entries.size(), 0, mostVehicles);
@@ -35,23 +27,17 @@ void spawn(const Item &item) {
 }
 
 void openVehicle(const Page &page) {
-    const CatalogEntry &entry = shownGroup->entries[static_cast<int32_t>(&page - vehiclePages)];
-    const List<const VehicleLook> looks = shownLooks(entry);
+    const auto index = static_cast<int32_t>(&page - vehiclePages);
+    const CatalogEntry &entry = shownGroup->entries[index];
     shownModel = vehicleOf(entry);
-    for (int32_t i = 0; i < looks.size(); i++) {
-        lookItems[i] = Action(looks[i].name, spawn).with(&looks[i]).needs(needs<vehicleNeeds>);
-    }
+    vehiclePages[index].items = lookRows(entry.id, LookFilter::All, Action("", spawn).needs(needs<vehicleNeeds>));
 }
 
 void openGroup(const Page &page) {
     shownGroup = &groups[static_cast<int32_t>(&page - groupPages)];
     for (int32_t i = 0; i < shownVehicles(*shownGroup); i++) {
         const CatalogEntry &entry = shownGroup->entries[i];
-        vehiclePages[i] = {
-            .title = entry.name,
-            .items = {lookItems, shownLooks(entry).size()},
-            .opened = openVehicle,
-        };
+        vehiclePages[i] = {.title = entry.name, .opened = openVehicle};
         vehicleItems[i] = Submenu(entry.name, vehiclePages[i]).with(&entry);
     }
 }

@@ -517,10 +517,7 @@ void openGroup(Page &page, const Group &group) {
 
 /* --- Styles ---------------------------------------------------------------------------------- */
 
-constexpr int32_t mostStyles = 160;
-
 Page stylesPage;
-Item styleItems[mostStyles];
 
 /* Makes the whole vehicle look like one of the game's own. What that look does not have comes off. */
 void wear(const Item &item) {
@@ -551,13 +548,8 @@ void wear(const Item &item) {
 }
 
 List<const Item> writeStyles() {
-    int32_t used = 0;
-    for (const VehicleLook &look : looksOf(garage.vehicle().model())) {
-        if (look.variant.detail == VehicleVariant::whole && used < mostStyles) {
-            styleItems[used++] = Action(look.name, wear).with(&look).needs(needs<Vehicle::partNeeds>);
-        }
-    }
-    return {styleItems, used};
+    const Item row = Action("", wear).needs(needs<Vehicle::partNeeds>);
+    return lookRows(garage.vehicle().model(), LookFilter::Whole, row);
 }
 
 void openStyles(const Page & /*page*/) {
@@ -572,8 +564,8 @@ Item groupItems[count(groups) + 2]; /* with the styles and the switch */
 
 List<const Item> writeGroups() {
     int32_t used = 0;
-    if (writeStyles().size() > 0) {
-        stylesPage = {.title = "Styles", .items = {styleItems, 1}, .opened = openStyles};
+    if (const List<const Item> styles = writeStyles(); styles.size() > 0) {
+        stylesPage = {.title = "Styles", .items = styles, .opened = openStyles};
         groupItems[used++] = Submenu("Styles (whole car)", stylesPage)
                                  .icon(icons::carSport)
                                  .about("Complete looks of the game for this vehicle; other parts come off");
