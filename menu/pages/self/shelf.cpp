@@ -5,8 +5,6 @@
 
 using namespace ol;
 
-Shelf shelf;
-
 const char *Shelf::keep(const char *text) {
     const auto size = static_cast<int32_t>(textLength(text)) + 1;
     if (size > textRoom - textSize_) {
@@ -93,8 +91,8 @@ void Shelf::writeRows(bool showsWorn) {
     int32_t used = 0;
     if (emptied_ != ClothesSlot::None) {
         const Item none = Action("None", [] {
-                              dresser.takeOff(shelf.emptied_);
-                              shelf.writeRows(false);
+                              dresser.takeOff(shelf().emptied_);
+                              shelf().writeRows(false);
                           }).needs(needs<Clothes::needs>);
         items_[used++] = dresser.pieceIn(emptied_) ? none : none.icon(icons::check, colors::green);
     }
@@ -130,31 +128,31 @@ bool Shelf::canBeTakenOff(const ClothesPiece &piece) const {
 /* Puts it on, or takes it off when the player wears it already. */
 void Shelf::choose(const Item &item) {
     const auto &garment = item.context<Garment>();
-    const ClothesPiece &chosen = shelf.chosenOf(garment);
-    if (dresser.pieceIn(chosen.slot) == chosen && shelf.canBeTakenOff(chosen)) {
+    const ClothesPiece &chosen = shelf().chosenOf(garment);
+    if (dresser.pieceIn(chosen.slot) == chosen && shelf().canBeTakenOff(chosen)) {
         dresser.takeOff(chosen.slot);
-        shelf.writeRows(false);
+        shelf().writeRows(false);
     } else {
         putOn(garment);
     }
 }
 
 void Shelf::putOn(const Garment &garment) {
-    const ClothesPiece &chosen = shelf.chosenOf(garment);
+    const ClothesPiece &chosen = shelf().chosenOf(garment);
     dresser.putOn(chosen);
     if (const char *colour = colourOf(chosen)) {
         showHelp(colour);
     }
-    shelf.writeRows(false);
+    shelf().writeRows(false);
 }
 
 /* What the player wears changes at once. For the others, this only tells the colour. */
 void Shelf::changeColour(const Item &item) {
     const auto &garment = item.context<Garment>();
-    const ClothesPiece &chosen = shelf.chosenOf(garment);
+    const ClothesPiece &chosen = shelf().chosenOf(garment);
     const ClothesPiece worn = dresser.pieceIn(chosen.slot);
     for (int32_t i = 0; i < garment.count; i++) {
-        if (worn && shelf.pieces_[garment.first + i] == worn) {
+        if (worn && shelf().pieces_[garment.first + i] == worn) {
             putOn(garment);
             return;
         }
@@ -175,6 +173,6 @@ List<const Item> Shelf::rowsToTakeOff() {
 void Shelf::takeOff(const Item &item) {
     const auto &garment = item.context<Garment>();
     for (int32_t i = 0; i < garment.count; i++) {
-        dresser.takeOff(shelf.pieces_[garment.first + i].slot);
+        dresser.takeOff(shelf().pieces_[garment.first + i].slot);
     }
 }

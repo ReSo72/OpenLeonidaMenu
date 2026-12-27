@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/fixed_list.hpp"
+#include "common/page_room.hpp"
 
 /* Clothes as rows for a page: one for each kind of garment, with its colours to pick from in place. The texts are
  * copies, because the game can unload its own at any time. */
@@ -63,4 +64,7 @@ class Shelf {
     int32_t textSize_ = 0;
 };
 
-extern Shelf shelf;
+/* The one for the open page. */
+inline Shelf &shelf() {
+    return pageRoomFor<Shelf>();
+}

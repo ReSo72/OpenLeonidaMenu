@@ -182,8 +182,8 @@ void openSlot(const Page &page) {
     const MadeFor wearer = Dresser::clothes().madeFor();
     const bool canBeEmpty =
         slot.emptied == Emptied::Always || (slot.emptied == Emptied::ByMen && wearer == MadeFor::Men);
-    shelf.fill(clothesFor(slot.slot, wearer, shelf.room()));
-    const List<const Item> rows = shelf.rows(canBeEmpty ? slot.slot : ClothesSlot::None);
+    shelf().fill(clothesFor(slot.slot, wearer, shelf().room()));
+    const List<const Item> rows = shelf().rows(canBeEmpty ? slot.slot : ClothesSlot::None);
     slotPages[&page - slotPages].items = rows.size() > 0 ? rows : List<const Item>(noClothes);
 }
 
@@ -198,7 +198,7 @@ class NumberedPieces {
         const uint32_t worn = dresser.pieceIn(slot.slot).id;
         const int32_t first = slot.emptied == Emptied::Never ? 1 : 0;
         chosen_ = first;
-        for (const ClothesPiece &piece : clothesFor(slot.slot, MadeFor::Anyone, shelf.room())) {
+        for (const ClothesPiece &piece : clothesFor(slot.slot, MadeFor::Anyone, shelf().room())) {
             if (ids_.add(piece.id) && piece.id == worn) {
                 chosen_ = ids_.size();
             }
@@ -261,12 +261,12 @@ Item tattooItems[count(areas) + 1];
 
 void openArea(const Page &page) {
     const auto index = static_cast<int32_t>(&page - areaPages);
-    shelf.fill(tattoosFor(areas[index].area, shelf.room()));
-    areaPages[index].items = shelf.rows(ClothesSlot::None);
+    shelf().fill(tattoosFor(areas[index].area, shelf().room()));
+    areaPages[index].items = shelf().rows(ClothesSlot::None);
 }
 
 void removeTattoos() {
-    for (const ClothesPiece &piece : Dresser::clothes().pieces(shelf.room())) {
+    for (const ClothesPiece &piece : Dresser::clothes().pieces(shelf().room())) {
         if (tattooAreaOf(piece) != TattooArea::None) {
             dresser.takeOff(piece.slot);
         }
@@ -335,12 +335,12 @@ Page wornPage = {
     .opened =
         [](const Page & /*page*/) {
             const bool isMan = Dresser::clothes().madeFor() == MadeFor::Men;
-            shelf.fill(wornPieces([isMan](const ClothesPiece &piece) {
+            shelf().fill(wornPieces([isMan](const ClothesPiece &piece) {
                 const Slot *slot = findSlot(piece.slot);
                 return slot ? slot->emptied == Emptied::Always || (slot->emptied == Emptied::ByMen && isMan)
                             : tattooAreaOf(piece) != TattooArea::None;
             }));
-            wornPage.items = shelf.rowsToTakeOff();
+            wornPage.items = shelf().rowsToTakeOff();
         },
 };
 
@@ -366,8 +366,9 @@ constexpr ClothesSlot randomExtras[] = {
 /* Puts on something from one of the slots, and takes off what is in the others. Without anything to put on, the old
  * clothes stay. */
 void putOnRandom(List<const ClothesSlot> slots) {
+    static ClothesPiece room[mostClothesInSlot]; /* not the shelf, as this also happens while a page is open */
     const ClothesSlot slot = slots[randomBelow(slots.size())];
-    const List<ClothesPiece> pieces = clothesFor(slot, Dresser::clothes().madeFor(), shelf.room());
+    const List<ClothesPiece> pieces = clothesFor(slot, Dresser::clothes().madeFor(), room);
     if (pieces.size() == 0) {
         return;
     }
