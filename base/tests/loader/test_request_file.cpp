@@ -118,7 +118,10 @@ TEST(writesTheAnswerOnce) {
     CHECK(!std::filesystem::exists(place.replyPath));
     std::strcpy(place.reply.text, "{\"id\":1}");
     place.reply.length = 8;
-    place.reply.count = 1;
+    place.reply.sequence = 1; /* the core is still writing */
+    file.poll();
+    CHECK(!std::filesystem::exists(place.replyPath));
+    place.reply.sequence = 2;
     file.poll();
     CHECK(readFile(place.replyPath.c_str()) == "{\"id\":1}");
     std::filesystem::remove(place.replyPath);

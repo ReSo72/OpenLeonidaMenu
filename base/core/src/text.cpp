@@ -59,6 +59,13 @@ TextWriter &TextWriter::append(char character) {
     return *this;
 }
 
+void TextWriter::cutTo(size_t length) {
+    if (length < length_) {
+        length_ = length;
+        buffer_[length_] = '\0';
+    }
+}
+
 TextWriter &TextWriter::append(const char *text) {
     while (*text) {
         append(*text++);

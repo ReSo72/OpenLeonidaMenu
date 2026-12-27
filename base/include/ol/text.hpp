@@ -63,6 +63,9 @@ class TextWriter {
 
     TextWriter &appendFixed(float number, int32_t decimals);
 
+    /* Takes back all that was written after this length. */
+    void cutTo(size_t length);
+
     [[nodiscard]] const char *text() const { return buffer_; }
     [[nodiscard]] size_t length() const { return length_; }
 

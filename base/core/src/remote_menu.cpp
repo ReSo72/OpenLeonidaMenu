@@ -10,8 +10,6 @@ namespace ol {
 
 namespace {
 
-char rowText[0x3000]; /* one row, before it is known to fit */
-
 /* The label may come from the game, so it can have anything in it. */
 void writeQuoted(TextWriter &out, const char *text) {
     out.append('"');
@@ -177,9 +175,7 @@ void writeValue(TextWriter &out, const Item &item, bool withNames) {
     }
 }
 
-/* Returns the length, or 0 when it is too long. */
-size_t writeRow(const Item &item, bool withNames) {
-    TextWriter out(rowText);
+void writeRow(TextWriter &out, const Item &item, bool withNames) {
     out.append(R"({"kind":")", kindOf(item), R"(","label":)");
     writeQuoted(out, item.label());
     out.append(",\"key\":", textKeyOf(item.label()));
@@ -199,28 +195,29 @@ size_t writeRow(const Item &item, bool withNames) {
         out.append(",\"use\":true");
     }
     out.append('}');
-    return out.isFull() ? 0 : out.length();
 }
 
-/* As many rows as fit. "next" is the first one that did not, or 0. */
+/* As many rows as fit. "next" is the first one that did not, or 0. A list of names that is too long even for an answer
+ * of its own is left out. */
 void writeRows(TextWriter &out, const Page &page, int32_t first) {
     constexpr size_t endSize = 32;
     int32_t next = 0;
     out.append(",\"first\":", first, ",\"rows\":[");
     for (int32_t row = first; row < page.items.size(); row++) {
-        const Item &item = page.items[row];
-        size_t length = writeRow(item, true);
-        if (length == 0) {
-            length = writeRow(item, false);
-        }
-        if (out.length() + length + endSize > ReplyBox::capacity) {
+        const size_t before = out.length();
+        const auto fits = [&](bool withNames) {
+            out.cutTo(before);
+            if (row > first) {
+                out.append(',');
+            }
+            writeRow(out, page.items[row], withNames);
+            return out.length() + endSize <= ReplyBox::capacity;
+        };
+        if (!fits(true) && (row > first || !fits(false))) {
+            out.cutTo(before);
             next = row;
             break;
         }
-        if (row > first) {
-            out.append(',');
-        }
-        out.append(rowText);
     }
     out.append("],\"next\":", next);
 }
@@ -238,6 +235,9 @@ bool answerMenuRequest(const RequestBox &request, ReplyBox &reply) {
         opened = openPage(request); /* the row may have changed others */
     }
 
+    /* The loader may read at any moment, also the answer before this one. */
+    const uint32_t sequence = reply.sequence;
+    __atomic_store_n(&reply.sequence, sequence + 1, __ATOMIC_SEQ_CST);
     TextWriter out(reply.text);
     out.append("{\"id\":", request.id, ",\"problem\":");
     writeQuoted(out, problem);
@@ -249,7 +249,7 @@ bool answerMenuRequest(const RequestBox &request, ReplyBox &reply) {
     }
     out.append('}');
     reply.length = static_cast<uint32_t>(out.length());
-    __atomic_store_n(&reply.count, reply.count + 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&reply.sequence, sequence + 2, __ATOMIC_RELEASE);
     return used;
 }
 

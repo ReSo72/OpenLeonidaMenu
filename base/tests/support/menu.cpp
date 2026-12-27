@@ -17,6 +17,7 @@ int32_t color;
 float size;
 uint32_t numbers[4];
 char name[8];
+Page longPage = {.title = "Long Page"};
 int32_t inits;
 int32_t frameCalls;
 int32_t backgroundCalls;
@@ -86,10 +87,9 @@ constexpr Page picturePage = {
 };
 
 constexpr Item mainItems[] = {
-    Submenu("Inner", innerPage),
-    Number("Scale", config.theme.scale, layout::scale, "%"),
-    Submenu("Pictures", picturePage),
-    Submenu("Wheel", quickWheelPage),
+    Submenu("Inner", innerPage),      Number("Scale", config.theme.scale, layout::scale, "%"),
+    Submenu("Pictures", picturePage), Submenu("Wheel", quickWheelPage),
+    Submenu("Long", longPage),
 };
 constexpr Page mainPage = {.title = "Main Page", .items = mainItems};
 

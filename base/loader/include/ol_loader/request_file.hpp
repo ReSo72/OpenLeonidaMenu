@@ -49,7 +49,7 @@ class RequestFile {
     Boxes boxes_;
     Paths paths_;
     uint32_t count_ = 0;
-    uint32_t replies_ = 0;
+    uint32_t replySeen_ = 0;
 };
 
 } // namespace ol::loader

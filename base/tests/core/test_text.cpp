@@ -68,6 +68,17 @@ TEST(cutsOffWhatDoesNotFit) {
     CHECK(out.isFull());
 }
 
+TEST(takesBackWhatWasWritten) {
+    char text[8];
+    TextWriter out(text);
+    out.append("one two three").cutTo(3);
+    CHECK_EQUAL(text, "one");
+    CHECK(!out.isFull());
+    out.cutTo(5);
+    out.append('!');
+    CHECK_EQUAL(text, "one!");
+}
+
 TEST(readsNumbers) {
     CHECK(integerIn("123") == 123);
     CHECK(integerIn("-7") == -7);

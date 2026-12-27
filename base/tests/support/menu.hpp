@@ -13,6 +13,9 @@ extern float size;
 extern uint32_t numbers[4];
 extern char name[8];
 
+/* A page that is empty until a test gives it rows. */
+extern Page longPage;
+
 /* How often its feature's hooks ran. */
 extern int32_t inits;
 extern int32_t frameCalls;

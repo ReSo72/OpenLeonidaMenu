@@ -5,12 +5,14 @@
 #include "ol/hash.hpp"
 
 #include <string_view>
+#include <vector>
 
 using namespace ol;
 
 namespace {
 
-/* The page "Inner Page" is behind the first row, and the quick wheel, whose rows change, behind the fourth. */
+/* The page "Inner Page" is behind the first row, the quick wheel, whose rows change, behind the fourth, and the long
+ * page behind the fifth. */
 RequestBox request(RequestKind kind, int32_t row = 0, const char *label = "", double value = 0.0) {
     static uint32_t count;
     count++;
@@ -34,6 +36,23 @@ bool has(const std::string &text, std::string_view part) {
     return text.find(part) != std::string::npos;
 }
 
+const std::string &askLong(int32_t first) {
+    RequestBox box = request(RequestKind::ShowPage, first);
+    box.steps[0] = 4;
+    return ask(box);
+}
+
+int32_t nextIn(const std::string &reply) {
+    return std::stoi(reply.substr(reply.rfind(':') + 1));
+}
+
+/* Names for one choice, with the end. */
+struct NameList {
+    std::vector<const char *> names;
+
+    NameList(size_t count, const char *name) : names(count, name) { names.push_back(nullptr); }
+};
+
 } // namespace
 
 TEST(showsAPageToAnotherProgram) {
@@ -49,7 +68,7 @@ TEST(showsAPageToAnotherProgram) {
     CHECK(has(ask(first), R"("title":"Main Page")"));
     CHECK(has(test::game.reply, R"({"kind":"page","label":"Inner")"));
     CHECK(has(test::game.reply, R"("label":"Wheel","key":)"));
-    CHECK(has(test::game.reply, R"("changes":true}],"next":0})"));
+    CHECK(has(test::game.reply, R"("changes":true},{"kind":"page","label":"Long")"));
 }
 
 TEST(setsARowForAnotherProgramAndSavesIt) {
@@ -113,4 +132,72 @@ TEST(showsTheRestOfALongPage) {
     CHECK(has(reply, R"("first":1)"));
     CHECK(!has(reply, R"("label":"Flag")"));
     CHECK(has(ask(request(RequestKind::ShowPage, 50)), R"("rows":[],"next":0)"));
+}
+
+TEST(showsALongPageInParts) {
+    test::start();
+    constexpr int32_t most = 400;
+    std::vector<std::string> labels;
+    std::vector<Item> items;
+    for (int32_t i = 0; i < most; i++) {
+        labels.push_back("Row \"" + std::to_string(i) + "\" with a name of usual length");
+    }
+    for (const std::string &label : labels) {
+        items.push_back(Toggle(label.c_str(), test::flag));
+    }
+    test::longPage.items = {items.data(), most};
+
+    int32_t row = 0;
+    int32_t parts = 0;
+    do {
+        const std::string reply = askLong(row);
+        CHECK(reply.size() < ReplyBox::capacity);
+        CHECK(has(reply, "\"first\":" + std::to_string(row) + ",\"rows\":[{"));
+        CHECK(reply.ends_with("}"));
+        const int32_t next = nextIn(reply);
+        for (const int32_t end = next > 0 ? next : most; row < end; row++) {
+            CHECK(has(reply, "Row \\\"" + std::to_string(row) + "\\\" with"));
+        }
+        CHECK(!has(reply, "Row \\\"" + std::to_string(row) + "\\\" with"));
+        row = next;
+        parts++;
+    } while (row > 0 && parts < most);
+    CHECK_EQUAL(row, 0);
+    CHECK(parts > 1);
+    test::longPage.items = {};
+}
+
+TEST(keepsTheNamesOfALongChoice) {
+    test::start();
+    int32_t chosen = 0;
+    const std::string longest(63, 'n'); /* like a car part, of which there are 64 at most */
+    const NameList parts(65, longest.c_str());
+    const NameList tooMany(500, longest.c_str());
+    const Item items[] = {
+        Choice("Bumper", chosen, parts.names.data()),
+        Choice("Bonnet", chosen, parts.names.data()),
+        Choice("Shirt", chosen, tooMany.names.data()),
+        Toggle("Flag", test::flag),
+    };
+    test::longPage.items = items;
+
+    CHECK(has(askLong(0), R"("count":65,"names":["nnn)"));
+    CHECK(has(test::game.reply, R"(n"]}],"next":1})"));
+    CHECK(has(askLong(1), R"("label":"Bonnet")"));
+    CHECK(has(test::game.reply, R"(n"]}],"next":2})"));
+    CHECK(has(askLong(2), R"("value":0,"count":500},{"kind":"toggle","label":"Flag")"));
+    CHECK(has(test::game.reply, R"(],"next":0})"));
+    test::longPage.items = {};
+}
+
+TEST(stopsAtARowThatIsTooLong) {
+    test::start();
+    const std::string endless(ReplyBox::capacity, 'n');
+    const Item items[] = {Toggle("Flag", test::flag), Toggle(endless.c_str(), test::flag)};
+    test::longPage.items = items;
+    test::flag = false;
+    CHECK(has(askLong(0), R"("label":"Flag",)"));
+    CHECK(has(test::game.reply, R"("value":0}],"next":1})"));
+    CHECK(has(askLong(1), R"("first":1,"rows":[],"next":1})"));
+    test::longPage.items = {};
 }

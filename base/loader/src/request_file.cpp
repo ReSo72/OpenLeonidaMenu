@@ -146,8 +146,9 @@ void RequestFile::passRequest() {
 
 void RequestFile::passReply() {
     const auto readNumber = [this](size_t place) { return process_.read<uint32_t>(boxes_.reply + place); };
-    const auto count = readNumber(offsetof(ReplyBox, count));
-    if (!count || *count == replies_) {
+    const auto sequence = readNumber(offsetof(ReplyBox, sequence));
+    const bool isWriting = (sequence.value_or(0) & 1U) != 0;
+    if (!sequence || *sequence == replySeen_ || isWriting) {
         return;
     }
     const uint32_t length = readNumber(offsetof(ReplyBox, length)).value_or(0);
@@ -157,10 +158,10 @@ void RequestFile::passReply() {
     std::string text(length, '\0');
     const std::span bytes(reinterpret_cast<uint8_t *>(text.data()), text.size());
     if (!process_.readBytes(boxes_.reply + offsetof(ReplyBox, text), bytes) ||
-        readNumber(offsetof(ReplyBox, count)) != count) {
+        readNumber(offsetof(ReplyBox, sequence)) != sequence) {
         return; /* the next time will do */
     }
-    replies_ = *count;
+    replySeen_ = *sequence;
     if (!replaceFile(paths_.reply, text)) {
         log("request: could not write ", paths_.reply);
     }

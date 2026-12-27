@@ -102,9 +102,10 @@ set 4 0.3 6 91820 1.5
 
 The first number is any one that the program chooses. It comes back in the answer, which the loader writes to
 `/data/<id>/reply` as JSON. After it are the rows that lead to the page, counted from 0, or `-` for the first page.
-`page` may end with the first row to show, as a long page comes in parts: `next` in the answer says where the next one
-starts, or 0. `use` does what Cross does, and `set` gives a switch, number or choice a value. Both need the place of the
-row and its `key` from the answer, so that nothing else is used when the rows changed.
+`page` may end with the first row to show, as a long page comes in parts of up to 8 KB: `next` in the answer says where
+the next one starts, or 0. A choice has its `names`, or only their `count` when they are too long for one answer. `use`
+does what Cross does, and `set` gives a switch, number or choice a value. Both need the place of the row and its `key`
+from the answer, so that nothing else is used when the rows changed.
 
 The answer has the page as it is afterwards. `problem` says why something did not work, or is empty. `steady` tells that
 the rows are the same each time. The other pages are filled when they are opened, so they are refused while the menu is

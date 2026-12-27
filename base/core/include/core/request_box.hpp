@@ -28,11 +28,12 @@ struct RequestBox {
     double value;
 };
 
-/* The answer, as JSON. The core writes the text and then counts one up. */
+/* The answer, as JSON. A long page takes several, so this only has to fit the longest row: a choice with the names of
+ * all 64 parts that fit a car, about 4.5 KB. */
 struct ReplyBox {
-    static constexpr int32_t capacity = 0x8000;
+    static constexpr int32_t capacity = 0x2000;
 
-    volatile uint32_t count;
+    volatile uint32_t sequence; /* odd while the core is writing */
     uint32_t length;
     char text[capacity];
 };
