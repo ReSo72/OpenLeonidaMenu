@@ -35,25 +35,39 @@ class ItemFunction {
 
     template <typename Function>
         requires requires(Function function) { static_cast<Plain>(function); }
-    explicit(false) constexpr ItemFunction(Function function) : plain_(function) {}
+    explicit(false) constexpr ItemFunction(Function function) : function_{.plain = function} {}
 
     template <typename Function>
         requires requires(Function function) { static_cast<WithItem>(function); }
-    explicit(false) constexpr ItemFunction(Function function) : withItem_(function) {}
+    explicit(false) constexpr ItemFunction(Function function) : function_{.withItem = function}, getsItem_(true) {}
 
-    explicit constexpr operator bool() const { return plain_ || withItem_; }
+    explicit constexpr operator bool() const {
+        return getsItem_ ? function_.withItem != nullptr : function_.plain != nullptr;
+    }
 
     void operator()(const Item &item) const {
-        if (plain_) {
-            plain_();
-        } else if (withItem_) {
-            withItem_(item);
+        if (!*this) {
+            return;
+        }
+        if (getsItem_) {
+            function_.withItem(item);
+        } else {
+            function_.plain();
         }
     }
 
   private:
-    Plain plain_ = nullptr;
-    WithItem withItem_ = nullptr;
+    friend class Item;
+
+    union Address {
+        Plain plain = nullptr;
+        WithItem withItem;
+    };
+
+    constexpr ItemFunction(Address function, bool getsItem) : function_(function), getsItem_(getsItem) {}
+
+    Address function_;
+    bool getsItem_ = false;
 };
 
 /* How an icon looks. */
@@ -124,7 +138,8 @@ class Item {
     /* Called after the user changes the value. */
     [[nodiscard]] constexpr Item onChange(ItemFunction function) const {
         Item item = *this;
-        item.onChange_ = function;
+        item.onChange_ = function.function_;
+        item.changeGetsItem_ = function.getsItem_;
         return item;
     }
 
@@ -132,7 +147,8 @@ class Item {
      * and use it. */
     [[nodiscard]] constexpr Item onConfirm(ItemFunction function) const {
         Item item = *this;
-        item.onConfirm_ = function;
+        item.onConfirm_ = function.function_;
+        item.confirmGetsItem_ = function.getsItem_;
         return item;
     }
 
@@ -181,8 +197,8 @@ class Item {
     [[nodiscard]] constexpr const ChoiceValue &choice() const { return choice_; }
     [[nodiscard]] constexpr const Page &page() const { return *page_; }
     [[nodiscard]] constexpr WriteText text() const { return text_; }
-    [[nodiscard]] constexpr const ItemFunction &changeFunction() const { return onChange_; }
-    [[nodiscard]] constexpr const ItemFunction &confirmFunction() const { return onConfirm_; }
+    [[nodiscard]] constexpr ItemFunction changeFunction() const { return {onChange_, changeGetsItem_}; }
+    [[nodiscard]] constexpr ItemFunction confirmFunction() const { return {onConfirm_, confirmGetsItem_}; }
 
   protected:
     constexpr Item(const char *label, ItemKind kind) : label_(label), kind_(kind) {}
@@ -199,9 +215,12 @@ class Item {
     const char *explanation_ = nullptr;
     ItemKind kind_ = ItemKind::Section;
     bool showsPosition_ = true;
+    /* Beside the other small ones, as the menu has thousands of items and each byte counts. */
+    bool changeGetsItem_ = false;
+    bool confirmGetsItem_ = false;
     Icon icon_;
-    ItemFunction onChange_;
-    ItemFunction onConfirm_;
+    ItemFunction::Address onChange_;
+    ItemFunction::Address onConfirm_;
     const void *context_ = nullptr;
     const OffsetId *needs_ = nullptr;
     union {
@@ -214,6 +233,8 @@ class Item {
         WriteText text_;
     };
 };
+
+static_assert(sizeof(Item) == 88, "the lists of the menu hold thousands of these, so keep them small");
 
 /* A heading above the items that follow it. */
 struct Section : Item {
