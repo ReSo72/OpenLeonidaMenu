@@ -4158,17 +4158,53 @@ constexpr bool isSorted() {
 
 static_assert(isSorted(), "englishPartName searches by halves");
 
+constexpr int32_t textSize = [] {
+    int32_t size = 0;
+    for (const PartName &part : names) {
+        for (const char *letter = part.name; *letter != '\0'; letter++) {
+            size++;
+        }
+        size++; /* its end */
+    }
+    return size;
+}();
+
+/* The same list with all names one after the other. Only this one is in the menu: the place of a name takes less room
+ * than its address. */
+struct PackedNames {
+    struct Entry {
+        uint32_t key;
+        int32_t start; /* of its name in the text */
+    };
+
+    Entry entries[count(names)] = {};
+    char text[textSize] = {};
+
+    constexpr PackedNames() {
+        int32_t used = 0;
+        for (int32_t i = 0; i < count(names); i++) {
+            entries[i] = {.key = names[i].key, .start = used};
+            for (const char *from = names[i].name; *from != '\0'; from++) {
+                text[used++] = *from;
+            }
+            used++;
+        }
+    }
+};
+
+constexpr PackedNames packed;
+
 } // namespace
 
 const char *englishPartName(uint32_t key) {
     int32_t first = 0;
-    int32_t end = count(names);
+    int32_t end = count(packed.entries);
     while (first < end) {
         const int32_t middle = first + ((end - first) / 2);
-        if (names[middle].key == key) {
-            return names[middle].name;
+        if (packed.entries[middle].key == key) {
+            return &packed.text[packed.entries[middle].start];
         }
-        if (names[middle].key < key) {
+        if (packed.entries[middle].key < key) {
             first = middle + 1;
         } else {
             end = middle;
