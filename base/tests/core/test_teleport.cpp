@@ -184,6 +184,7 @@ TEST(goesWhereAnotherProgramAsks) {
     CHECK_EQUAL(placedAt().z, 43.0F);
     test::frames(20);
     CHECK_EQUAL(Place::count, 1); /* only once */
+    CHECK(test::game.reply == R"({"id":0,"problem":""})");
 
     test::game.request = {.count = 2, .hasHeight = 1, .place = target};
     test::frames(20);
@@ -197,6 +198,7 @@ TEST(dropsARequestDuringAnotherTeleport) {
     CHECK(Player::teleport(target));
     test::game.request = {.count = 1, .hasHeight = 0, .place = {.x = 1.0F}};
     test::frames(5);
+    CHECK(test::game.reply == R"({"id":0,"problem":"The player cannot teleport now."})");
     isWorldLoaded = true;
     test::frames(40);
     CHECK_EQUAL(Place::count, 1);

@@ -11,6 +11,18 @@ namespace {
 
 uint32_t seen;
 
+/* Returns why the player stays, or nullptr. */
+const char *teleport(const RequestBox &box) {
+    if (!isInPlay()) {
+        return "Get into the game world first.";
+    }
+    if (!areKnown(needs<Player::teleportNeeds>)) {
+        return "This does not work in this version of the game.";
+    }
+    const bool isOnTheWay = Player::teleport(box.place, box.hasHeight != 0 ? Arrival::Exact : Arrival::Ground);
+    return isOnTheWay ? nullptr : "The player cannot teleport now.";
+}
+
 } // namespace
 
 void resetOutsideRequests() {
@@ -25,13 +37,15 @@ bool updateOutsideRequests() {
         return false;
     }
     seen = count;
-    if (box.kind != RequestKind::Teleport) {
+    switch (box.kind) {
+    case RequestKind::Teleport:
+        answerWithoutPage(box, shared.reply, teleport(box));
+        return false;
+    case RequestKind::Nothing:
+        return false;
+    default:
         return answerMenuRequest(box, shared.reply);
     }
-    if (isInPlay() && areKnown(needs<Player::teleportNeeds>)) {
-        Player::teleport(box.place, box.hasHeight != 0 ? Arrival::Exact : Arrival::Ground);
-    }
-    return false;
 }
 
 } // namespace ol

@@ -222,6 +222,21 @@ void writeRows(TextWriter &out, const Page &page, int32_t first) {
     out.append("],\"next\":", next);
 }
 
+/* The loader may read at any moment, also the answer before this one. */
+template <typename WriteRest>
+void writeReply(const RequestBox &request, ReplyBox &reply, const char *problem, const WriteRest &writeRest) {
+    const uint32_t sequence = reply.sequence;
+    __atomic_store_n(&reply.sequence, sequence + 1, __ATOMIC_SEQ_CST);
+    TextWriter out(reply.text);
+    out.append("{\"id\":", request.id, ",\"problem\":");
+    writeQuoted(out, problem);
+    writeRest(out);
+    out.append('}');
+    reply.length = static_cast<uint32_t>(out.length());
+    reply.request = request.count;
+    __atomic_store_n(&reply.sequence, sequence + 2, __ATOMIC_RELEASE);
+}
+
 } // namespace
 
 bool answerMenuRequest(const RequestBox &request, ReplyBox &reply) {
@@ -235,22 +250,19 @@ bool answerMenuRequest(const RequestBox &request, ReplyBox &reply) {
         opened = openPage(request); /* the row may have changed others */
     }
 
-    /* The loader may read at any moment, also the answer before this one. */
-    const uint32_t sequence = reply.sequence;
-    __atomic_store_n(&reply.sequence, sequence + 1, __ATOMIC_SEQ_CST);
-    TextWriter out(reply.text);
-    out.append("{\"id\":", request.id, ",\"problem\":");
-    writeQuoted(out, problem);
-    if (opened.page) {
-        out.append(",\"title\":");
-        writeQuoted(out, opened.page->title);
-        out.append(",\"steady\":", opened.isSteady ? "true" : "false");
-        writeRows(out, *opened.page, wantsUse || request.row < 0 ? 0 : request.row);
-    }
-    out.append('}');
-    reply.length = static_cast<uint32_t>(out.length());
-    __atomic_store_n(&reply.sequence, sequence + 2, __ATOMIC_RELEASE);
+    writeReply(request, reply, problem, [&](TextWriter &out) {
+        if (opened.page) {
+            out.append(",\"title\":");
+            writeQuoted(out, opened.page->title);
+            out.append(",\"steady\":", opened.isSteady ? "true" : "false");
+            writeRows(out, *opened.page, wantsUse || request.row < 0 ? 0 : request.row);
+        }
+    });
     return used;
+}
+
+void answerWithoutPage(const RequestBox &request, ReplyBox &reply, const char *problem) {
+    writeReply(request, reply, problem, [](TextWriter & /*out*/) {});
 }
 
 } // namespace ol

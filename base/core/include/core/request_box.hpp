@@ -5,10 +5,9 @@
 namespace ol {
 
 /* What another program can ask for. */
-enum class RequestKind : uint32_t { Teleport, ShowPage, UseRow, SetRow };
+enum class RequestKind : uint32_t { Teleport, ShowPage, UseRow, SetRow, Nothing /* the last one was withdrawn */ };
 
-/* What another program wants from the menu. The loader reads it from a file, writes it here and then counts one up. The
- * core only reads. */
+/* What another program wants from the menu. The loader writes it here and then counts one up. The core only reads. */
 struct RequestBox {
     static constexpr int32_t mostSteps = 8;
 
@@ -34,6 +33,7 @@ struct ReplyBox {
     static constexpr int32_t capacity = 0x2000;
 
     volatile uint32_t sequence; /* odd while the core is writing */
+    uint32_t request;           /* the count of the request that this answers */
     uint32_t length;
     char text[capacity];
 };

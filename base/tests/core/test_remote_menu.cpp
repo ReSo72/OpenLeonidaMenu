@@ -201,3 +201,9 @@ TEST(stopsAtARowThatIsTooLong) {
     CHECK(has(askLong(1), R"("first":1,"rows":[],"next":1})"));
     test::longPage.items = {};
 }
+
+TEST(leavesAWithdrawnRequest) {
+    test::start("");
+    const std::string before = ask(request(RequestKind::ShowPage));
+    CHECK(ask(request(RequestKind::Nothing)) == before);
+}

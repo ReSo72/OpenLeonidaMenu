@@ -8,11 +8,13 @@
 #include <unistd.h>
 
 #include "ol_loader/code_hooks.hpp"
+#include "ol_loader/core_requests.hpp"
 #include "ol_loader/files.hpp"
 #include "ol_loader/inject.hpp"
 #include "ol_loader/log.hpp"
 #include "ol_loader/music_player.hpp"
 #include "ol_loader/request_file.hpp"
+#include "ol_loader/request_server.hpp"
 #include "ol_loader/verify.hpp"
 #include "ol_loader/wait.hpp"
 #include "ol_version.hpp"
@@ -169,18 +171,19 @@ int main() {
     CoreMailbox mailbox(game->process, core->shared);
     const CodeHooks codeHooks(game->process, core->shared + offsetof(SharedBlock, codeHooks), core->codeHooks);
     MusicPlayer music(game->process, core->shared + offsetof(SharedBlock, music), files::music);
-    RequestFile requests(game->process,
-                         {.request = core->shared + offsetof(SharedBlock, request),
-                          .reply = core->shared + offsetof(SharedBlock, reply)},
-                         {.request = files::request, .reply = files::reply});
+    CoreRequests requests(game->process, {.request = core->shared + offsetof(SharedBlock, request),
+                                          .reply = core->shared + offsetof(SharedBlock, reply)});
+    RequestFile requestFile(requests, {.request = files::request, .reply = files::reply});
+    RequestServer requestServer(requests);
     constexpr uint32_t stepsBetweenPolls = 5;
     for (uint32_t step = 0; !game->process.isGone(); step++) {
         const bool isPollDue = step % stepsBetweenPolls == 0;
         if (isPollDue) {
             mailbox.poll();
             codeHooks.poll();
-            requests.poll();
+            requestFile.poll();
         }
+        requestServer.poll();
         if (isPollDue || music.isPlaying()) {
             music.poll();
         }

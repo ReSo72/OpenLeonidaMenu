@@ -28,7 +28,7 @@ debugger with ptrace, because that breaks the game's pause menu.
 | Map memory | `alloc.cpp` | Close to the game's code, so a 5-byte call reaches it. The game's own thread runs `mmap` once, through a small stub that is removed again. |
 | Copy the core | `map.cpp` | Adjusts its addresses and fills in the `Host`: live offsets, images, settings. |
 | Place the hooks | `hooks.cpp`, `stub.cpp` | Reads every write back. If one fails, all are undone. |
-| Stay | `main.cpp`, `music_player.cpp`, `code_hooks.cpp`, `request_file.cpp` | Copies new log lines and saved settings to `/data/<id>/`, plays songs from `/data/<id>/music/`, and places the hooks that a menu asks for. |
+| Stay | `main.cpp`, `music_player.cpp`, `code_hooks.cpp`, `core_requests.cpp`, `request_file.cpp`, `request_server.cpp` | Copies new log lines and saved settings to `/data/<id>/`, plays songs from `/data/<id>/music/`, places the hooks that a menu asks for, and passes on what other programs ask for. |
 
 ## Notifications
 
@@ -89,7 +89,7 @@ teleport -1200.5 700 30.25
 The numbers are x, y and the height. Without a height the player lands on the ground. Write the file under another name
 in the same folder and rename it, so the loader never sees half of it. The loader takes the file within a tenth of a
 second and removes it, so a file that stays means that the menu is not running. What is asked during a loading screen or
-another teleport is dropped.
+another teleport is dropped, and the answer says so.
 
 A program can also show the pages of the menu and use their rows, for example a remote control in a browser:
 
@@ -110,6 +110,30 @@ from the answer, so that nothing else is used when the rows changed.
 The answer has the page as it is afterwards. `problem` says why something did not work, or is empty. `steady` tells that
 the rows are the same each time. The other pages are filled when they are opened, so they are refused while the menu is
 open on the TV. A row that leads to one has `changes`. Ask for one thing at a time.
+
+### Over HTTP
+
+The loader takes the same lines on port 8114, so a program does not need the files:
+
+```
+$ curl http://127.0.0.1:8114/
+{"menu":"OpenLeonida","version":"0.4.1","base":"0.4.1","api":1}
+$ curl -d 'page 1 0.3' http://127.0.0.1:8114/request
+{"id":1,"problem":"","title":"Vehicles","steady":true,"first":0,"rows":[...],"next":0}
+```
+
+Send one request for each connection, with its `Content-Length`. The loader answers and closes the connection. Requests
+of several programs wait for each other.
+
+| Status | Meaning |
+|---|---|
+| 200 | the menu answered; `problem` may still say why it did not work |
+| 400, 404, 405, 413 | the request is wrong, and `problem` says how |
+| 403 | it came from a web page |
+| 503 | the game is paused or loading, or the menu is busy; nothing was done, so it can be sent again |
+
+When nothing listens on the port, the menu is not running. Only programs on the console can connect. There is no
+password, so a program that passes requests on from the network has to decide itself who may use it.
 
 ## Music
 
